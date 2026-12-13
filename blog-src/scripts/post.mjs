@@ -61,6 +61,11 @@ if (cmd === 'list') {
 } else if (cmd === 'new') {
   if (!arg) { console.error('usage: post new <slug>'); process.exit(1); }
   if (arg.startsWith('_')) { console.error('slug cannot start with "_"'); process.exit(1); }
+  // the slug IS the URL — keep it lowercase/hyphenated so links never need escaping
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(arg)) {
+    console.error(`bad slug "${arg}" — use lowercase a-z 0-9 and hyphens only, e.g. fuzzing101-01-xpdf`);
+    process.exit(1);
+  }
   if (resolve(arg)) { console.error(`post "${arg}" already exists`); process.exit(1); }
   const today = new Date().toISOString().slice(0, 10);
   const locked = flag === '--locked';

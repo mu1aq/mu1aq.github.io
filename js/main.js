@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setText('user-role', data.user.role);
         setText('system-status', data.user.status);
         if (document.getElementById('hero-name-container')) {
-            document.getElementById('hero-name-container').innerHTML = `${data.user.name} <span class="italic">${data.user.handle}</span>`;
+            document.getElementById('hero-name-container').innerHTML = `${data.user.name} <span class="aka">a.k.a ${data.user.handle}</span>`;
         }
         setText('hero-subtitle', data.user.bio);
 

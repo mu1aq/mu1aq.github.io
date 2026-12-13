@@ -45,6 +45,8 @@ const ogImage = post.data.cover
     description={post.data.description}
     ogImage={ogImage}
     ogType="article"
+    publishedTime={post.data.date}
+    author={post.data.author}
 >
     <header class="post-header">
         <h1>{post.data.title}</h1>
@@ -56,7 +58,7 @@ const ogImage = post.data.cover
         </div>
         {post.data.cover && (
             <div class="cover">
-                <Image src={post.data.cover} alt={post.data.title} width={1600} loading="eager" />
+                <Image src={post.data.cover} alt={post.data.title} widths={[480, 800, 1200, 1600]} sizes="(max-width: 760px) 92vw, 760px" loading="eager" />
             </div>
         )}
     </header>

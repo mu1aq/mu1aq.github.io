@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
+import sitemap from '@astrojs/sitemap';
 import expressiveCode from 'astro-expressive-code';
 import rehypeSlug from 'rehype-slug';
 import rehypeAutolinkHeadings from 'rehype-autolink-headings';
@@ -36,6 +37,8 @@ export default defineConfig({
       },
     }),
     mdx(),
+    // /blog/sitemap-index.xml — drafts never reach dist, so nothing hidden leaks
+    sitemap(),
   ],
   markdown: {
     remarkPlugins: [remarkReadingTime],

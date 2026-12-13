@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 — mu1aq</title>
+    <meta name="robots" content="noindex">
+    <link rel="icon" href="/blog/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Inter:wght@200;300;400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        /* GitHub Pages serves this file for every unknown path, /blog/* included */
+        .nf-main {
+            display: flex;
+            align-items: center;
+            min-height: calc(100vh - 220px);
+        }
+        .nf-code {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 12px;
+            letter-spacing: 0.2em;
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+        }
+        .nf-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 28px;
+            margin-top: 56px;
+        }
+        .nf-links a {
+            font-size: 12px;
+            letter-spacing: 0.2em;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 4px;
+            transition: color 0.3s ease, border-color 0.3s ease;
+        }
+        .nf-links a:hover {
+            color: var(--text-primary);
+            border-color: var(--text-primary);
+        }
+    </style>
+</head>
+<body class="editorial-body">
+    <div class="grain-overlay"></div>
+    <div class="ambient-glow"></div>
+
+    <div class="viewport">
+        <nav class="nav">
+            <a href="/" class="nav-brand">Mu1aq</a>
+        </nav>
+
+        <main class="content nf-main">
+            <div>
+                <p class="nf-code">404 — NOT_FOUND</p>
+                <h1 class="hero-title">Nothing <span class="aka">a.k.a this path does not exist</span></h1>
+                <div class="nf-links">
+                    <a href="/">HOME</a>
+                    <a href="/about/">ABOUT</a>
+                    <a href="/blog/">BLOG</a>
+                </div>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

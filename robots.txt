@@ -68,3 +68,5 @@ Disallow: /
 # Everyone else (normal search engines) allowed
 User-agent: *
 Allow: /
+
+Sitemap: https://mu1aq.github.io/blog/sitemap-index.xml
