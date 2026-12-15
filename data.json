@@ -31,7 +31,6 @@
     },
     "common": {
         "affiliations": [
-            "Cyb3rPunk!",
             "SSG (Security . Security . Group)",
             "Red Cat (Red Teamming focus team)"
         ],
@@ -40,6 +39,12 @@
                 "year": "2026.11",
                 "event": "Autohack CTF final 2026",
                 "detail": "finalist on Autohack CTF 2026 - special prize (prize of Vector korea)"
+            },
+            {
+                "year": "2026.10",
+                "event": "Make an HTB Autonomous solving agent",
+                "detail": "Redcat internal Hackathon, focus on LET AGENT DO NOT SEARCH WRITEUP and solve its own capability. our part is make it solve problems much more better and faster by any harness we can do. I improving it much more better at my personal repo",
+                "link" : "https://github.com/redcat-Parrot-And-Kkobugi/redcat3-prototype"
             },
             {
                 "year": "2026.10",
@@ -65,7 +70,7 @@
             {
                 "year": "2026.06 ~ 2026.12",
                 "event": "WhiteHat School 4th (KISA)",
-                "detail": "A next-generation security leader development program organized by KISA. This program provides the latest information security training and expert mentoring opportunities to beginners and entry-level professionals in the cybersecurity field, aged 26 or younger, who wish to grow into information security professionals."
+                "detail": "A next-generation security leader development program organized by KISA."
             },
             {
                 "year": "2026.07",
