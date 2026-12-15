@@ -22,6 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
         return Object.assign({}, globalData.common, globalData[lang] || {});
     }
 
+    // Stable per-history id for #h-<id> deep links.
+    // Falls back to a slug of the event text, so no data.json edit is needed.
+    function historyId(item, index) {
+        if (item.id) return item.id;
+        if (item.group) return item.group;
+        const slug = (item.event || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        return slug || 'h' + index;
+    }
+
     function render(lang) {
         if (!globalData[lang]) return;
         const data = langData(lang);
@@ -65,11 +74,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const detail = (item.detail || '').replace(/ \/ /g, '<br>');
             const archiveLink = item.group
                 ? `<a class="tl-archive-link" href="#archive-${item.group}">ARCHIVE &#8599;</a>` : '';
+            const hid = historyId(item, index);
             return `
                 <div class="tl-item">
                     <div class="tl-left">
                         ${isEven ? `
-                            <div class="tl-event-large">${item.event}</div>
+                            <div class="tl-event-large"><a class="tl-event-link" href="#h-${hid}">${item.event}</a></div>
                             <div class="tl-year-small">${item.year}</div>
                             ${archiveLink}
                         ` : `
@@ -79,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="tl-node"></div>
                     <div class="tl-right">
                         ${!isEven ? `
-                            <div class="tl-event-large">${item.event}</div>
+                            <div class="tl-event-large"><a class="tl-event-link" href="#h-${hid}">${item.event}</a></div>
                             <div class="tl-year-small">${item.year}</div>
                             ${archiveLink}
                         ` : `
@@ -149,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 year: t.year,
                 title: t.event,
                 sub: p ? p.title : (t.detail || ''),
-                link: p ? p.link : '',
+                link: p ? p.link : (t.link || ''),
                 tag: p ? 'HISTORY + PROJECT' : 'HISTORY'
             });
         });
@@ -429,12 +439,40 @@ document.addEventListener('DOMContentLoaded', () => {
         openModal(title, `<div class="mention-list">${rows}</div>`);
     }
 
+    function openHistoryModal(id) {
+        const data = langData(currentLang);
+        const items = data.timeline || [];
+        let item = null;
+        items.forEach((t, i) => { if (historyId(t, i) === id) item = t; });
+        if (!item) { closeModal(); return; }
+        const links = (item.links || []).concat(item.link ? [{ label: 'LINK', url: item.link }] : []);
+        const rows = links.map((l) => `
+            <a href="${l.url}" target="_blank" rel="noopener" class="mention-row">
+                <span class="mention-handle">${l.label || l.url}</span>
+                <span class="mention-arrow">&#8599;</span>
+            </a>
+        `).join('');
+        const text = (part) => `<p class="modal-empty">${(part || '').replace(/ \/ /g, '<br>')}</p>`;
+        const body = `
+            <div class="mention-platform">${item.year || ''}</div>
+            ${item.detail ? text(item.detail) : ''}
+            ${item.more ? text(item.more) : ''}
+            ${rows ? `<div class="mention-list">${rows}</div>` : ''}
+            ${item.group ? `<div class="mention-list"><a class="mention-row" href="#archive-${item.group}">
+                <span class="mention-handle">ARCHIVE</span>
+                <span class="mention-arrow">&#8599;</span>
+            </a></div>` : ''}
+        `;
+        openModal(item.event || '', body);
+    }
+
     function routeHash() {
         const hash = location.hash;
         if (hash === '#blog') openBlogModal();
         else if (hash === '#gpg') openGpgModal();
         else if (hash === '#discord') openDiscordModal();
         else if (hash === '#connect') openConnectModal();
+        else if (hash.indexOf('#h-') === 0) openHistoryModal(hash.slice(3));
         else closeModal();
     }
 

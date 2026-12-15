@@ -513,6 +513,17 @@ a.archive-row:hover {
 }
 
 /* Timeline -> archive anchor */
+.tl-event-link {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.2s ease;
+}
+
+.tl-event-link:hover {
+    border-bottom-color: var(--border);
+}
+
 .tl-archive-link {
     display: inline-block;
     margin-top: 8px;
