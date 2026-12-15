@@ -415,6 +415,13 @@ body {
     .tl-node {
         left: 20px;
     }
+    /* Stacked: event always above detail, whichever column holds it. */
+    .tl-item:nth-child(even) .tl-left {
+        order: 2;
+    }
+    .tl-item:nth-child(even) .tl-right {
+        order: 1;
+    }
 }
 
 /* Project Table */
