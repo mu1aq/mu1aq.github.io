@@ -6,15 +6,20 @@ interface Props {
 }
 
 const items = Astro.props.headings.filter(
-    (h) => (h.depth === 2 || h.depth === 3) && h.slug !== 'footnote-label'
+    (h) => h.depth >= 1 && h.depth <= 5 && h.slug !== 'footnote-label'
 );
+
+// Indent is relative to the shallowest heading the post actually uses, so a
+// post that starts at h1 and one that starts at h2 both sit flush at level 1.
+const base = items.length ? Math.min(...items.map((h) => h.depth)) : 1;
+const level = (h: MarkdownHeading) => h.depth - base + 1;
 ---
 
 {items.length > 1 && (
     <nav class="toc-rail" aria-label="On this page">
         <ul>
             {items.map((h) => (
-                <li class={`d${h.depth}`}>
+                <li class={`d${level(h)}`}>
                     <a href={`#${h.slug}`}>
                         <span class="rail-label">{h.text.replace(/#$/, '')}</span>
                         <span class="rail-dash"></span>

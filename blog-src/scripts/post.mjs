@@ -6,7 +6,10 @@
 //   node scripts/post.mjs new <slug> [--locked]
 //   node scripts/post.mjs rm  <slug>
 //
-// (or via npm: `npm run posts`, `npm run post -- new <slug>`, `npm run post -- rm <slug>`)
+// Via npm, prefer the dedicated scripts — no `--` separator to forget:
+//   npm run posts | npm run new <slug> | npm run new:locked <slug> | npm run rm <slug>
+// (`npm run post -- <cmd> <slug>` still works; npm eats a bare `--locked` as its
+//  own flag, which is why the locked variant is its own script.)
 //
 // --locked puts the post under posts/locked/ (gitignored — never committed) with a
 // `password:` field; the build encrypts its body so only password holders can read it.
@@ -43,7 +46,11 @@ function resolve(slug) {
   return null;
 }
 
-const [cmd, arg, flag] = process.argv.slice(2);
+// --locked may sit anywhere, so `new <slug> --locked` and `new --locked <slug>`
+// both work (the npm scripts put it first, the user types it last).
+const argv = process.argv.slice(2);
+const locked = argv.includes('--locked');
+const [cmd, arg] = argv.filter((a) => a !== '--locked');
 
 if (cmd === 'list') {
   const rows = [];
@@ -67,8 +74,8 @@ if (cmd === 'list') {
     process.exit(1);
   }
   if (resolve(arg)) { console.error(`post "${arg}" already exists`); process.exit(1); }
-  const today = new Date().toISOString().slice(0, 10);
-  const locked = flag === '--locked';
+  // local date, not UTC: toISOString() would stamp yesterday until 09:00 KST
+  const today = new Date().toLocaleDateString('sv-SE');
   const rel = `${locked ? 'locked/' : ''}${arg}`;
   const dir = `${POSTS}${rel}/`;
   // folder post: index.mdx + a dedicated images/ folder (.gitkeep so it commits empty)

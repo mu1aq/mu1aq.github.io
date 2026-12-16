@@ -1,0 +1,1 @@
+import{t as e}from"./tabs.D0wPXCfD.js";e(),document.addEventListener(`astro:page-load`,e);

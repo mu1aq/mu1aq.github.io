@@ -29,6 +29,8 @@ const plain = Buffer.from(JSON.stringify({ password, html })).toString('base64')
 )}
 
 <script>
+    import { initTabs } from '../scripts/tabs';
+
     const box = document.getElementById('locked');
     const form = box?.querySelector('form');
     if (box?.dataset.lock && form) {
@@ -58,6 +60,9 @@ const plain = Buffer.from(JSON.stringify({ password, html })).toString('base64')
                     s.textContent = old.textContent;
                     old.replaceWith(s);
                 });
+                // Rendering this body to a string dropped Tabs.astro's own script,
+                // so this page never had it: wire the tabs that just appeared.
+                initTabs();
                 if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
             } catch {
                 msg.textContent = 'Wrong password.';

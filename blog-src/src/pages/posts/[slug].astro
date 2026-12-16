@@ -5,6 +5,16 @@ import Base from '../../layouts/Base.astro';
 import Toc from '../../components/Toc.astro';
 import TocRail from '../../components/TocRail.astro';
 import Locked from '../../components/Locked.astro';
+// Every MDX component is handed to <Content> so posts can use <Callout> etc.
+// with no import line. A post that imports one itself still wins.
+import Callout from '../../components/mdx/Callout.astro';
+import Tabs from '../../components/mdx/Tabs.astro';
+import Tab from '../../components/mdx/Tab.astro';
+import Details from '../../components/mdx/Details.astro';
+import Video from '../../components/mdx/Video.astro';
+import ImageRow from '../../components/mdx/ImageRow.astro';
+
+const mdxComponents = { Callout, Tabs, Tab, Details, Video, ImageRow };
 
 export async function getStaticPaths() {
     const all = await getCollection('posts');
@@ -67,7 +77,7 @@ const ogImage = post.data.cover
     {!post.data.password && <TocRail headings={headings} />}
 
     <div class="prose">
-        {post.data.password ? <Locked password={post.data.password}><Content /></Locked> : <Content />}
+        {post.data.password ? <Locked password={post.data.password}><Content components={mdxComponents} /></Locked> : <Content components={mdxComponents} />}
     </div>
 
     <nav class="post-nav">
