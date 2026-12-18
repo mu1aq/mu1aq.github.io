@@ -2,26 +2,53 @@
 import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
+import { splitByLang, UI } from '../i18n';
 
 const base = import.meta.env.BASE_URL;
-const posts = (await getCollection('posts', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
+// posts === the Korean entries; each may have an English twin rendered alongside
+const { ko: posts, en: enPosts } = splitByLang(
+    await getCollection('posts', ({ data }) => !data.draft)
 );
 
 const fmt = (d: Date) =>
     d.toISOString().slice(0, 10);
+
+// Every category is always offered, in this order. Keep it in sync with the
+// z.enum in src/content.config.ts.
+const ORDER = ['tech', 'thought', 'research', 'dev', 'series'] as const;
 ---
 
 <Base title="mu1aq — dev blog" ogType="website">
     <p class="list-title">WRITING</p>
-    {posts.length === 0 && <p class="post-empty">아직 글이 없습니다.</p>}
-    {posts.map((post) => (
-        <article class="post-card">
-            <h2><a href={`${base}/posts/${post.id}/`}>{post.data.title}</a></h2>
+
+    <nav class="cat-bar" aria-label="Filter by category">
+        <button type="button" class="cat-btn active" data-cat="all" aria-pressed="true">all</button>
+        {ORDER.map((c) => (
+            <button type="button" class="cat-btn" data-cat={c} aria-pressed="false">{c}</button>
+        ))}
+    </nav>
+
+    {posts.length === 0 && (
+        <p class="post-empty">
+            <span data-l="ko">{UI.empty.ko}</span><span data-l="en">{UI.empty.en}</span>
+        </p>
+    )}
+    <p id="filter-empty" class="post-empty" hidden>
+        <span data-l="ko">{UI.filterEmpty.ko}</span><span data-l="en">{UI.filterEmpty.en}</span>
+    </p>
+    {posts.map((post) => {
+      const twin = enPosts.get(post.id);
+      return (
+        <article class="post-card" data-categories={post.data.categories.join(' ')}>
+            <h2><a href={`${base}/posts/${post.id}/`}>
+                <span data-l="ko">{post.data.title}</span>
+                <span data-l="en">{twin?.data.title ?? post.data.title}</span>
+            </a></h2>
             <div class="post-meta">
                 <span>{fmt(post.data.date)}</span>
                 <span>by {post.data.author}</span>
                 {post.data.password && <span>LOCKED</span>}
+                {post.data.categories.map((c) => <span class="cat">{c}</span>)}
                 {post.data.tags.map((t) => <span class="tag">{t}</span>)}
             </div>
             {post.data.cover && (
@@ -29,8 +56,42 @@ const fmt = (d: Date) =>
                     <Image src={post.data.cover} alt="" widths={[480, 800, 1200]} sizes="(max-width: 760px) 92vw, 720px" loading="lazy" />
                 </a>
             )}
-            {post.data.description && <p class="excerpt">{post.data.description}</p>}
+            {(post.data.description || twin?.data.description) && (
+                <p class="excerpt">
+                    <span data-l="ko">{post.data.description ?? ''}</span>
+                    <span data-l="en">{twin?.data.description ?? post.data.description ?? ''}</span>
+                </p>
+            )}
             <a class="read-more" href={`${base}/posts/${post.id}/`}>Read more</a>
         </article>
-    ))}
+      );
+    })}
 </Base>
+
+<script>
+    // Client-side filter: every post is in the HTML, the buttons just hide cards.
+    // No routing, so a filtered view has no shareable URL - see docs/blog.md.
+    const bar = document.querySelector<HTMLElement>('.cat-bar');
+    if (bar) {
+        const cards = [...document.querySelectorAll<HTMLElement>('.post-card')];
+        bar.addEventListener('click', (e) => {
+            const btn = (e.target as Element).closest<HTMLButtonElement>('.cat-btn');
+            if (!btn) return;
+            const want = btn.dataset.cat!;
+            bar.querySelectorAll<HTMLButtonElement>('.cat-btn').forEach((b) => {
+                const on = b === btn;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-pressed', String(on));
+            });
+            let shown = 0;
+            for (const card of cards) {
+                const has = (card.dataset.categories || '').split(' ').includes(want);
+                card.hidden = want !== 'all' && !has;
+                if (!card.hidden) shown++;
+            }
+            // every category is always offered, so a filter can come up empty
+            const empty = document.getElementById('filter-empty');
+            if (empty) empty.hidden = shown > 0;
+        });
+    }
+</script>

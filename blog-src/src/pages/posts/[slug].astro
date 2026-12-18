@@ -5,6 +5,7 @@ import Base from '../../layouts/Base.astro';
 import Toc from '../../components/Toc.astro';
 import TocRail from '../../components/TocRail.astro';
 import Locked from '../../components/Locked.astro';
+import { splitByLang, UI } from '../../i18n';
 // Every MDX component is handed to <Content> so posts can use <Callout> etc.
 // with no import line. A post that imports one itself still wins.
 import Callout from '../../components/mdx/Callout.astro';
@@ -27,22 +28,29 @@ export async function getStaticPaths() {
         if (inLocked && !post.data.password)
             throw new Error(`"${post.id}" is under posts/locked/ but has no password`);
     }
-    const posts = all.filter((p) => !p.data.draft).sort(
-        (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
-    );
-    return posts.map((post, i) => ({
-        params: { slug: post.id },
-        props: {
-            post,
-            newer: posts[i - 1] ?? null,
-            older: posts[i + 1] ?? null,
-        },
-    }));
+    const { ko: posts, en } = splitByLang(all.filter((p) => !p.data.draft));
+    return posts.map((post, i) => {
+        // shortcut: a locked post is single-language, because Locked.astro parks one
+        // body in one placeholder; drop the limit by making it take two slots.
+        if (post.data.password && en.has(post.id))
+            throw new Error(`"${post.id}" is locked, so it cannot have an .en body`);
+        return {
+            params: { slug: post.id },
+            props: {
+                post,
+                enPost: en.get(post.id) ?? null,
+                newer: posts[i - 1] ?? null,
+                older: posts[i + 1] ?? null,
+            },
+        };
+    });
 }
 
 const base = import.meta.env.BASE_URL;
-const { post, newer, older } = Astro.props;
+const { post, enPost, newer, older } = Astro.props;
 const { Content, headings, remarkPluginFrontmatter } = await render(post);
+// the English body, when the post has an .en file next to it
+const en = enPost ? await render(enPost) : null;
 
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
 const ogImage = post.data.cover
@@ -59,11 +67,18 @@ const ogImage = post.data.cover
     author={post.data.author}
 >
     <header class="post-header">
-        <h1>{post.data.title}</h1>
+        <h1>
+            <span data-l="ko">{post.data.title}</span>
+            <span data-l="en">{enPost?.data.title ?? post.data.title}</span>
+        </h1>
         <div class="post-meta">
             <span>{fmt(post.data.date)}</span>
             <span>by {post.data.author}</span>
-            <span>{remarkPluginFrontmatter.minutesRead} · {remarkPluginFrontmatter.words} words</span>
+            <span data-l="ko">{remarkPluginFrontmatter.minutesRead} · {remarkPluginFrontmatter.words} words</span>
+            <span data-l="en">
+                {en ? `${en.remarkPluginFrontmatter.minutesRead} · ${en.remarkPluginFrontmatter.words} words`
+                    : `${remarkPluginFrontmatter.minutesRead} · ${remarkPluginFrontmatter.words} words`}
+            </span>
             {post.data.tags.map((t) => <span class="tag">{t}</span>)}
         </div>
         {post.data.cover && (
@@ -73,11 +88,40 @@ const ogImage = post.data.cover
         )}
     </header>
 
-    {!post.data.password && <Toc headings={headings} />}
-    {!post.data.password && <TocRail headings={headings} />}
+    {!post.data.password && (
+        <div data-l="ko">
+            <Toc headings={headings} />
+            <TocRail headings={headings} />
+        </div>
+    )}
+    {!post.data.password && en && (
+        <div data-l="en">
+            <Toc headings={en.headings} />
+            <TocRail headings={en.headings} />
+        </div>
+    )}
+    {!post.data.password && !en && (
+        <div data-l="en">
+            <Toc headings={headings} />
+            <TocRail headings={headings} />
+        </div>
+    )}
 
     <div class="prose">
-        {post.data.password ? <Locked password={post.data.password}><Content components={mdxComponents} /></Locked> : <Content components={mdxComponents} />}
+        {post.data.password ? (
+            <Locked password={post.data.password}><Content components={mdxComponents} /></Locked>
+        ) : (
+            <>
+                <div data-l="ko"><Content components={mdxComponents} /></div>
+                <div data-l="en">
+                    {en ? <en.Content components={mdxComponents} />
+                        : <>
+                            <p class="no-translation">{UI.noTranslation.en}</p>
+                            <Content components={mdxComponents} />
+                          </>}
+                </div>
+            </>
+        )}
     </div>
 
     <nav class="post-nav">

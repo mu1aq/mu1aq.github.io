@@ -31,6 +31,8 @@
 
 html {
     scroll-behavior: smooth;
+    /* clear the sticky header when jumping to a heading anchor */
+    scroll-padding-top: 86px;
 }
 
 body {
@@ -88,7 +90,23 @@ a:hover {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 40px 0;
+    padding: 14px 0;
+    /* sticky bar. Inside .wrap (z-index 2), so this stays under .grain-overlay
+       (z-index 10, root) and the texture still covers it; 30 puts it over the
+       TOC rail (20), which is also inside .wrap. */
+    position: sticky;
+    top: 0;
+    z-index: 30;
+}
+
+/* full-bleed background: .wrap is 860px wide, the bar should span the window */
+.site-header::before {
+    content: '';
+    position: absolute;
+    inset: 0 -50vw;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    z-index: -1;
 }
 
 .site-logo {
@@ -286,6 +304,95 @@ a:hover {
     border-bottom: 1px solid var(--border);
 }
 
+/* ---------- EN / KR ---------- */
+/* Both language versions ship in the HTML; the root attribute picks one, so a
+   switch costs no reload and keeps the scroll position. Blocks opt in with
+   data-l, which is why the rule can't just be [data-lang]. */
+html[data-lang='ko'] [data-l='en'],
+html[data-lang='en'] [data-l='ko'] {
+    display: none !important;
+}
+
+.lang-switch {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--fg-muted);
+}
+
+.lang-switch button {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.5;
+    transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.lang-switch button:hover {
+    opacity: 1;
+}
+
+.lang-switch button[aria-pressed='true'] {
+    opacity: 1;
+    color: var(--fg);
+}
+
+.no-translation {
+    margin: 0 0 32px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    font-size: 13px;
+    color: var(--fg-muted);
+}
+
+/* category filter bar (home). Only rendered when 2+ categories are in use. */
+.cat-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin: 20px 0 0;
+}
+
+.cat-btn {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.cat-btn::before {
+    content: '[';
+    opacity: 0.5;
+}
+
+.cat-btn::after {
+    content: ']';
+    opacity: 0.5;
+}
+
+.cat-btn:hover {
+    opacity: 1;
+}
+
+.cat-btn.active {
+    opacity: 1;
+    color: var(--accent);
+}
+
 /* ---------- post list (home) ---------- */
 .post-empty {
     padding: 48px 0;
@@ -332,6 +439,22 @@ a:hover {
 .post-meta .tag::before {
     content: '#';
     opacity: 0.5;
+}
+
+.post-meta .cat {
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+}
+
+.post-meta .cat::before {
+    content: '[';
+    opacity: 0.6;
+}
+
+.post-meta .cat::after {
+    content: ']';
+    opacity: 0.6;
 }
 
 .post-card .cover {
@@ -791,6 +914,31 @@ a:hover {
 
 .prose sup a {
     color: var(--accent);
+}
+
+/* language label, top-right. expressive-code already emits <pre data-language>,
+   so this is attr() only — no JS, no plugin. The containing block is .frame
+   (position:relative), not the scrolling <pre>, so it stays put on h-scroll.
+   The copy button is opacity:0 until .frame:hover, so the two share the corner. */
+.prose .expressive-code .frame pre::before {
+    content: '[' attr(data-language) ']';
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 7px 12px;
+    font-family: 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--fg-muted);
+    opacity: 0.75;
+    pointer-events: none;
+    /* the terminal titlebar is position:relative z-index:1 and would cover it */
+    z-index: 2;
+    transition: opacity 0.2s ease;
+}
+
+.prose .expressive-code .frame:hover pre::before {
+    opacity: 0;
 }
 
 /* expressive-code frame spacing */

@@ -6,6 +6,10 @@
 //   node scripts/post.mjs new <slug> [--locked]
 //   node scripts/post.mjs rm  <slug>
 //
+// An English body is just a second file next to the post, "<slug>.en.mdx" or
+// "<slug>/index.en.mdx" — copy the post and translate it; there is no command
+// for it because there is nothing to generate.
+//
 // Via npm, prefer the dedicated scripts — no `--` separator to forget:
 //   npm run posts | npm run new <slug> | npm run new:locked <slug> | npm run rm <slug>
 // (`npm run post -- <cmd> <slug>` still works; npm eats a bare `--locked` as its
@@ -37,6 +41,15 @@ const fm = (c, k) => {
   return m ? m[1].trim().replace(/^["']|["']$/g, '') : '';
 };
 
+// the English body that pairs with a resolved post, or null
+function resolveEn(slug) {
+  for (const dir of ['', 'locked/']) {
+    for (const cand of [`${slug}.en.mdx`, `${slug}.en.md`]) if (existsSync(POSTS + dir + cand)) return dir + cand;
+    for (const cand of [`${slug}/index.en.mdx`, `${slug}/index.en.md`]) if (existsSync(POSTS + dir + cand)) return dir + cand;
+  }
+  return null;
+}
+
 // resolve a slug to its on-disk source (flat file or folder), or null
 function resolve(slug) {
   for (const dir of ['', 'locked/']) {
@@ -58,12 +71,13 @@ if (cmd === 'list') {
     const slug = slugOf(f);
     if (slug.startsWith('_')) continue; // hidden keep-alive placeholder(s)
     const c = await readFile(POSTS + f, 'utf8');
-    rows.push({ slug, date: fm(c, 'date'), draft: fm(c, 'draft') === 'true', locked: !!fm(c, 'password'), title: fm(c, 'title'), file: f });
+    if (/\.en$/.test(f.replace(/\.(md|mdx)$/, '').replace(/\/index$/, '/index'))) continue; // listed on its ko row
+    rows.push({ slug, date: fm(c, 'date'), draft: fm(c, 'draft') === 'true', locked: !!fm(c, 'password'), en: !!resolveEn(slug), title: fm(c, 'title'), file: f });
   }
   rows.sort((a, b) => (a.date < b.date ? 1 : -1));
   console.log(`${rows.length} post(s):`);
   for (const r of rows) {
-    console.log(`  ${(r.date || '----------').padEnd(11)} ${r.slug.padEnd(24)} ${r.draft ? '[draft] ' : ''}${r.locked ? '[locked] ' : ''}${r.title}`);
+    console.log(`  ${(r.date || '----------').padEnd(11)} ${r.slug.padEnd(24)} ${r.draft ? '[draft] ' : ''}${r.locked ? '[locked] ' : ''}${r.en ? '[en] ' : ''}${r.title}`);
   }
 } else if (cmd === 'new') {
   if (!arg) { console.error('usage: post new <slug>'); process.exit(1); }
@@ -86,6 +100,7 @@ title: "${arg}"
 date: ${today}
 author: "mu1aq"
 tags: []
+# categories: ["tech"]          # 분류(복수 가능): tech | thought | research | dev | series
 description: ""
 # cover: "./images/cover.png"   # 썸네일: 이미지를 images/ 에 넣고 이 줄 주석 해제
 draft: false${locked ? '\npassword: ""                  # 필수 — 이 글 전용 비밀번호 (길고 랜덤하게)' : ''}
@@ -106,6 +121,8 @@ draft: false${locked ? '\npassword: ""                  # 필수 — 이 글 전
   const target = resolve(arg);
   if (!target) { console.error(`no post "${arg}" (see: npm run posts)`); process.exit(1); }
   await rm(POSTS + target, { recursive: true, force: true });
+  const twin = resolveEn(arg); // a flat <slug>.mdx leaves <slug>.en.mdx behind otherwise
+  if (twin) await rm(POSTS + twin, { force: true });
   console.log(`removed ${target} — rebuilding blog/ …`);
   execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });
   console.log(`done — "${arg}" is gone from /blog.`);

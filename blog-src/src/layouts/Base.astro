@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { getCollection } from 'astro:content';
+import { splitByLang } from '../i18n';
 
 interface Props {
     title: string;
@@ -26,17 +27,27 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImageAbs = new URL(ogImage ?? `${base}/og-default.png`, Astro.site).href;
 
 // post list for the drawer (every page gets it)
-const drawerPosts = (await getCollection('posts', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
+const { ko: drawerPosts, en: drawerEn } = splitByLang(
+    await getCollection('posts', ({ data }) => !data.draft)
 );
 const here = Astro.url.pathname.replace(/\/$/, '');
 const dfmt = (d: Date) => d.toISOString().slice(0, 10);
 ---
 
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-lang="ko">
 <head>
     <meta charset="UTF-8" />
+    <script is:inline>
+        // before first paint, or the page flashes Korean then swaps
+        try {
+            const l = localStorage.getItem('blog-lang');
+            if (l === 'en' || l === 'ko') {
+                document.documentElement.dataset.lang = l;
+                document.documentElement.lang = l;
+            }
+        } catch {}
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -74,10 +85,15 @@ const dfmt = (d: Date) => d.toISOString().slice(0, 10);
             <a class="site-logo" href={`${base}/`}>Mu1aq</a>
             <div class="site-nav">
                 <a href="/about/">ABOUT</a>
+                <div class="lang-switch" role="group" aria-label="Language">
+                    <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
+                    <span aria-hidden="true">/</span>
+                    <button type="button" data-lang-set="ko" aria-pressed="true">KR</button>
+                </div>
                 <button
                     id="posts-btn"
                     class="posts-btn"
-                    aria-label="글 목록 열기"
+                    aria-label="Open post list"
                     aria-expanded="false"
                     aria-controls="posts-drawer"
                 >
@@ -87,10 +103,10 @@ const dfmt = (d: Date) => d.toISOString().slice(0, 10);
         </header>
 
         <div id="drawer-overlay" class="drawer-overlay" aria-hidden="true"></div>
-        <aside id="posts-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="글 목록" aria-hidden="true">
+        <aside id="posts-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Post list" aria-hidden="true">
             <div class="drawer-head">
                 <span class="drawer-title">POSTS</span>
-                <button id="drawer-close" class="drawer-close" aria-label="닫기">&times;</button>
+                <button id="drawer-close" class="drawer-close" aria-label="Close">&times;</button>
             </div>
             <nav class="drawer-list">
                 <a href={`${base}/`} class={here === base ? 'active' : ''}>
@@ -99,10 +115,12 @@ const dfmt = (d: Date) => d.toISOString().slice(0, 10);
                 </a>
                 {drawerPosts.map((post) => {
                     const url = `${base}/posts/${post.id}`;
+                    const twin = drawerEn.get(post.id);
                     return (
                         <a href={`${url}/`} class={here === url ? 'active' : ''}>
                             <span class="d-date">{dfmt(post.data.date)}</span>
-                            <span class="d-title">{post.data.title}</span>
+                            <span class="d-title" data-l="ko">{post.data.title}</span>
+                            <span class="d-title" data-l="en">{twin?.data.title ?? post.data.title}</span>
                         </a>
                     );
                 })}
@@ -118,6 +136,25 @@ const dfmt = (d: Date) => d.toISOString().slice(0, 10);
     </div>
 
     <script>
+        // EN/KR switch. One URL per post: both bodies are in the HTML and CSS
+        // hides the inactive one, so switching never reloads or loses scroll.
+        (() => {
+            const root = document.documentElement;
+            const apply = (lang) => {
+                root.dataset.lang = lang;
+                root.lang = lang;
+                try { localStorage.setItem('blog-lang', lang); } catch {}
+                document.querySelectorAll('[data-lang-set]').forEach((b) => {
+                    b.setAttribute('aria-pressed', String(b.dataset.langSet === lang));
+                });
+            };
+            apply(root.dataset.lang === 'en' ? 'en' : 'ko');
+            document.addEventListener('click', (e) => {
+                const b = e.target.closest?.('[data-lang-set]');
+                if (b) apply(b.dataset.langSet);
+            });
+        })();
+
         // Post-list drawer (hamburger → right slide-in, matches the portfolio).
         (() => {
             const btn = document.getElementById('posts-btn');

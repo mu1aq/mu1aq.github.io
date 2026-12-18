@@ -9,7 +9,15 @@ const posts = defineCollection({
     // Password-locked posts go under "locked/" (gitignored); it isn't part of the slug.
     pattern: '**/*.{md,mdx}',
     base: './src/content/posts',
-    generateId: ({ entry }) => entry.replace(/\.(md|mdx)$/, '').replace(/\/index$/, '').replace(/^locked\//, ''),
+    // "<slug>.en.mdx" / "<slug>/index.en.mdx" is the English body of <slug>.
+    // It gets the id "<slug>__en" so both live in one collection and pair up by
+    // name; nothing but the post page renders the __en entries.
+    generateId: ({ entry }) => {
+      const noExt = entry.replace(/\.(md|mdx)$/, '').replace(/^locked\//, '');
+      const isEn = /\.en$/.test(noExt);
+      const slug = noExt.replace(/\.en$/, '').replace(/\/index$/, '');
+      return isEn ? `${slug}__en` : slug;
+    },
   }),
   schema: ({ image }) =>
     z.object({
@@ -20,6 +28,11 @@ const posts = defineCollection({
       description: z.string().optional(),
       cover: image().optional(),
       draft: z.boolean().default(false),
+      // fixed set on purpose: a free string would let "thought"/"thoughts" both
+      // become categories and quietly split the filter a year from now
+      categories: z
+        .array(z.enum(['tech', 'thought', 'research', 'dev', 'series']))
+        .default([]),
       password: z.string().optional(), // set → body is encrypted at build (see Locked.astro)
     }),
 });
