@@ -1,0 +1,753 @@
+---
+title: 'Fuzzing101 — "What Is FUZZING??"'
+date: 2026-07-27
+author: "mu1aq"
+tags: ["fuzzing", "Fuzzing101"]
+categories: ["tech","series"]
+description: "What fuzzing is, and how to set up a local Fuzzing101 environment without the VM image."
+# cover: "./images/cover.png"   # 썸네일: 이미지를 images/ 에 넣고 이 줄 주석 해제
+draft: false
+---
+
+{/* one line on purpose: split it and MDX parses the inside as a paragraph, which
+    nests a <p> in a <p> and the browser drops the styled outer tag */}
+<div style={{ color: '#FF3333', fontSize: '1.35rem', fontWeight: 600, lineHeight: 1.4, margin: '0 0 2rem' }}>This English version was machine-translated by AI. The Korean post is the original.</div>
+
+# Getting into fuzzing — from the concept to a local Fuzzing101 setup
+
+> This post covers what fuzzing is, and how to set up [Fuzzing101](https://github.com/antonio-morales/Fuzzing101)
+> comfortably **on my own Ubuntu server, without the VM image**.
+>
+> The original course assumes a VM, so its Readmes put everything under `$HOME`.
+> Here I create a **`plygnd` (playground) directory** inside each Exercise folder
+> and point `$STATIC_PATH` at it, so the work never litters the home directory.
+
+---
+
+## 1. What is fuzzing
+
+**Fuzz testing** is an automated software testing technique: you push large
+volumes of randomly generated or mutated input into a program and watch for
+abnormal behaviour such as crashes, hangs or memory errors.
+
+The core idea is simple. **"The machine tries, millions of times, the inputs a
+human never thought of."**
+
+Where a normal unit test checks "the cases the developer expected", fuzzing does
+the opposite. It looks for how the system falls apart on input nobody expected.
+A large share of the memory-corruption bugs found in OpenSSL, Chrome and the
+Linux kernel came out of fuzzing.
+
+### 1-1. Why does this work?
+
+The prime targets are **code that parses untrusted input directly** — file
+format parsers, network protocol implementations, compression libraries. Such
+code is full of boundary conditions, and one bad length field is enough for a
+buffer overflow.
+
+The payoff is especially large for parsers written in a memory-unsafe language
+like C/C++.
+
+> My own take: a fuzzer may not point straight at the exploitable part of a
+> vulnerability, but it does not lie about the code being vulnerable.
+
+### 1-2. Kinds of fuzzer
+
+#### By how input is produced
+
+| approach | what it does | character |
+|---|---|---|
+| **Mutation-based** | mutates existing seed files — bit flips, block insert/delete | easy to set up, needs no format knowledge. AFL, honggfuzz |
+| **Generation-based** | builds input from scratch out of a format spec or grammar | strong on structurally complex targets (JS engines, SQL). Fuzzilli, Peach |
+
+Mutation falls off a cliff when the seeds are bad. Feeding seeds that are valid,
+working binaries or text is what makes crashes likely.
+
+Generation, on the other hand, costs a lot up front because you have to write
+the grammar yourself.
+
+#### By how much is known about the target
+
+| approach | what it does |
+|---|---|
+| **Black-box** | throws input in knowing nothing about the inside. Simplest, least efficient |
+| **Grey-box** | instruments the target to collect execution-path information and feeds it back. The mainstream of modern fuzzers |
+| **White-box** | derives input by solving path conditions with symbolic execution. Precise, but slow and hard to scale |
+
+#### By execution structure
+
+- **Fork server** — forks the target for every run. AFL's default.
+- **Persistent mode** — calls the target repeatedly inside one process, changing
+  only the input. No process-creation cost, so tens of times faster.
+- **In-process** — you write a harness that calls the target library function
+  directly. libFuzzer is the archetype.
+- **Emulation-based** — no source, so coverage is collected under QEMU or
+  similar. AFL++ QEMU mode.
+
+### 1-3. Coverage-guided evolutionary fuzzers
+
+AFL, libFuzzer and honggfuzz all fall here, and in practice this is what
+performs best today. The name is two ideas glued together.
+
+**Evolutionary**
+Start from an initial seed set, mutate, keep only the "good" inputs, and use
+those as the material for the next generation. A metaheuristic borrowed from
+evolutionary algorithms.
+
+**Coverage-guided**
+The yardstick for "good" is **code coverage**. Instrumentation records which
+execution path each input took, and **only inputs that opened a new path (edge)**
+are kept in the corpus.
+
+```
+[seed corpus] ──▶ [mutation] ──▶ [run + collect coverage]
+      ▲                                      │
+      │                                      ▼
+      └──── keep only inputs that found ◀── [verdict]
+            a new path                       │
+                                             ▼
+                                   [if it crashed, save separately]
+```
+
+Thanks to that feedback loop a fuzzer gets through gates like magic-number
+checks and checksums far more easily than pure random input would. Each byte
+that falls into place counts as "a new path", so that input survives.
+
+### 1-4. Instrumentation is the crux
+
+The one thing you cannot skip is **instrumentation**. Collecting coverage means
+recording code has to be injected at every branch of the target binary.
+
+AFL++ ships its own compiler wrappers for this.
+
+| compiler | notes |
+|---|---|
+| `afl-clang-fast` | LLVM-pass based. The safe default |
+| `afl-clang-lto` | uses LTO (Link Time Optimization). No edge collisions, so more accurate |
+| `afl-gcc-fast` | GCC-plugin based |
+| QEMU mode (`-Q`) | for binaries with no source. Slow, but no recompile needed |
+
+**Fuzzing a binary built with plain gcc will fail.** This is the trap people
+most often hit on their first attempt, and the troubleshooting section below
+comes back to it.
+
+### 1-5. Pair it with a sanitizer
+
+A fuzzer's verdict is **a crash** — but <span style={{ color: '#FF3333' }}>memory errors do **not** **always** turn into an immediate crash.</span>
+
+A program can read a few bytes past a heap buffer and carry on quite happily.
+
+Turning on a sanitizer such as **ASan (AddressSanitizer)** converts those silent
+errors into an immediate abort, which raises the detection rate a lot.
+
+```bash
+AFL_USE_ASAN=1 CC=afl-clang-lto ./configure ...
+```
+
+The cost is a 2–3× slowdown and much higher memory use, which is why `afl-fuzz`
+is often run with `-m none` to lift the memory cap.
+
+### 1-6. The fuzzers worth knowing
+
+- **[AFL++](https://github.com/AFLplusplus/AFLplusplus)** — the successor fork of AFL, the de facto standard today. This is what the course uses.
+- **[libFuzzer](https://llvm.org/docs/LibFuzzer.html)** — built into LLVM. In-process, so it suits fuzzing at the level of a library function.
+- **[honggfuzz](https://github.com/google/honggfuzz)** — another coverage-based fuzzer, from Google.
+- **[Fuzzilli](https://github.com/googleprojectzero/fuzzilli)** — JS engines only, grammar-based generation. Shows up in Exercise 10.
+
+---
+
+## 2. What Fuzzing101 is
+
+A study set of **10 exercises** built by Antonio Morales of GitHub Security Lab.
+Each one aims at reproducing and finding a real CVE yourself.
+
+| No. | target | CVE to find | est. time | main topic |
+|---|---|---|---|---|
+| 1 | Xpdf | CVE-2019-13288 | 120 min | afl-clang-fast, afl-fuzz, GDB |
+| 2 | libexif | CVE-2009-3895, CVE-2012-2836 | 6 h | afl-clang-lto, fuzzing a library |
+| 3 | TCPdump | CVE-2017-13028 | 4 h | ASan, sanitizers |
+| 4 | LibTIFF | CVE-2016-9297 | 3 h | code coverage, LCOV |
+| 5 | libxml2 | CVE-2017-9048 | 3 h | dictionaries, parallelism, argument fuzzing |
+| 6 | GIMP | CVE-2016-4994 | 7 h | persistent fuzzing, interactive apps |
+| 7 | VLC | CVE-2019-14776 | 6 h | partial instrumentation, fuzzing harnesses |
+| 8 | Adobe Reader | — | 8 h | closed source, QEMU instrumentation |
+| 9 | 7-Zip | CVE-2016-2334 | 8 h | WinAFL, fuzzing Windows apps |
+| 10 | Chrome / V8 | CVE-2019-5847 | 8 h | Fuzzilli, fuzzing a JS engine |
+
+Difficulty climbs in order, so **start at 1 and go in sequence**.
+
+> The original was tested on Ubuntu 20.04.2 LTS.
+> This write-up runs on Ubuntu 24.04 server LTS. Most of it works unchanged, but
+> expect the occasional clash between old sources and a modern toolchain.
+
+---
+
+## 3. Preparing the environment
+
+### 3-1. Base packages
+
+```bash
+sudo apt update
+sudo apt install -y build-essential git wget curl \
+    python3-dev python3-setuptools automake cmake \
+    flex bison libglib2.0-dev libpixman-1-dev \
+    gdb tmux
+```
+
+### 3-2. Installing AFL++
+
+The apt version is often old, so building from source is the better route.
+
+```bash
+# LLVM toolchain
+sudo apt install -y lld llvm llvm-dev clang
+
+# GCC plugin development headers (version must match the system gcc)
+GCCVER=$(gcc -dumpversion | cut -d. -f1)
+sudo apt install -y gcc-${GCCVER}-plugin-dev libstdc++-${GCCVER}-dev
+
+# from the directory you want AFL in
+git clone https://github.com/AFLplusplus/AFLplusplus
+cd AFLplusplus
+make distrib
+sudo make install
+```
+
+Check the install:
+
+```bash
+afl-fuzz --help | head -3
+which afl-clang-fast afl-clang-fast++ afl-clang-lto
+```
+
+If the `afl-fuzz++4.xx` banner appears and the compiler paths print, you are good.
+
+### error solve
+
+#### Errors that come up building AFL++
+
+`make distrib` tries to build QEMU/Unicorn/FRIDA modes as well, so a single
+missing dependency stops it midway. Narrowing the build target first is the
+faster way to find the cause — that has been my experience.
+
+```bash
+cd AFLplusplus
+make source-only     # no QEMU/Unicorn, core + LLVM mode only
+# or
+make                 # the plainest build
+```
+
+#### Error by error
+
+**`llvm-config not found` / anything about `LLVM_CONFIG`**
+
+With several versions installed you have to say which one.
+
+```bash
+ls /usr/bin/llvm-config*                    # which versions are installed
+sudo apt install -y llvm-18 llvm-18-dev clang-18
+make LLVM_CONFIG=llvm-config-18
+```
+
+**`afl-clang-lto` never gets built / `ld.lld not found`**
+
+LTO mode needs `lld`.
+
+```bash
+sudo apt install -y lld-18
+which ld.lld ld.lld-18
+```
+
+Without it the build log only says something like `[-] LLVM_LTO: not building`
+and moves on quietly — so it blows up later as "command not found" in Exercises
+2, 3 and 4, which use `afl-clang-lto`.
+
+**`cannot find gcc plugin headers` / `plugin/include/gcc-plugin.h`**
+
+```bash
+GCCVER=$(gcc -dumpversion | cut -d. -f1)
+sudo apt install -y gcc-${GCCVER}-plugin-dev libstdc++-${GCCVER}-dev
+```
+
+**`Python.h: No such file or directory`**
+
+```bash
+sudo apt install -y python3-dev python3-setuptools
+```
+
+**`cargo: command not found`**
+
+Some custom mutators want Rust. If you are not going to use them, go around it
+with `make source-only`, or:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+# or
+source "$HOME/.cargo/env"
+```
+
+**QEMU mode fails to build (`glib-2.0 not found`, `pixman`, …)**
+
+You do not need it before Exercise 8. Build it separately when the time comes.
+
+```bash
+sudo apt install -y libglib2.0-dev libpixman-1-dev ninja-build
+cd AFLplusplus/qemu_mode && ./build_qemu_support.sh
+```
+
+**Every dependency in one go**
+
+```bash
+sudo apt update
+sudo apt install -y build-essential git wget curl \
+    python3-dev python3-setuptools automake cmake ninja-build \
+    flex bison libglib2.0-dev libpixman-1-dev \
+    llvm llvm-dev clang lld cargo \
+    gcc-$(gcc -dumpversion | cut -d. -f1)-plugin-dev \
+    libstdc++-$(gcc -dumpversion | cut -d. -f1)-dev
+```
+
+**Verify what got built** — even a build that ends without errors can be missing
+a mode, and you have to check that separately.
+
+```bash
+cd AFLplusplus
+ls -1 afl-clang-fast afl-clang-lto afl-gcc-fast afl-fuzz 2>&1
+```
+
+Anything missing means the matching dependency above was absent. Install it and
+rebuild with `make clean && make`.
+
+---
+
+#### Putting it on PATH
+
+If you ran `sudo make install` it lands in `/usr/local/bin` and needs no further
+setup. The following is only for using it from the source directory without
+installing.
+
+**Current shell only**
+
+```bash
+export PATH="$PWD/AFLplusplus:$PATH" # from the dir you cloned into
+export AFL_PATH="$PWD/AFLplusplus"  # from the dir you cloned into
+```
+
+`AFL_PATH` is how `afl-gcc` / `afl-clang` find helper files such as `afl-as` and
+`afl-llvm-rt.o`. Set PATH but forget this one and the compile step gives you
+`Oops, unable to find the 'afl-as' binary`.
+
+**Permanently, in the shell rc file**
+
+```bash
+# bash
+# from the dir you cloned into
+cat >> ~/.bashrc << 'EOF'
+
+# AFL++
+export AFL_PATH="$PWD/AFLplusplus"
+export PATH="$AFL_PATH:$PATH"
+EOF
+
+source ~/.bashrc
+```
+
+On zsh use `~/.zshrc` instead. If you are not sure which shell you are on:
+
+```bash
+echo $SHELL
+```
+
+**Let it pick the shell for you**
+
+```bash
+# from the dir you cloned into
+
+RC=~/.bashrc
+[ -n "$ZSH_VERSION" ] && RC=~/.zshrc
+cat >> "$RC" << 'EOF'
+
+# AFL++
+export AFL_PATH="$PWD/AFLplusplus"
+export PATH="$AFL_PATH:$PATH"
+EOF
+source "$RC"
+```
+
+**Check**
+
+```bash
+which afl-fuzz afl-clang-fast
+echo $PATH | tr ':' '\n' | head
+afl-fuzz --help | head -3
+```
+
+
+### 3-3. Setting `core_pattern`
+
+By default Linux hands core dumps off to an external utility such as `apport`.
+In that state the crash notification is delayed and the fuzzer mistakes a crash
+for a timeout.
+
+AFL++ refuses to run at all in that case.
+
+```bash
+cat /proc/sys/kernel/core_pattern            # current value
+echo core | sudo tee /proc/sys/kernel/core_pattern
+```
+
+> **Careful**: switching to `sudo su` and then writing
+> `echo core > /proc/sys/kernel/core_pattern` gives `Permission denied`, because
+> the redirection is evaluated with the original shell's privileges.
+> Use `sudo tee`.
+
+**A reboot resets it.** If doing it every time is tiresome, make it permanent:
+
+```bash
+echo 'kernel.core_pattern=core' | sudo tee /etc/sysctl.d/99-afl.conf
+sudo sysctl --system
+```
+
+---
+
+## 4. Cloning the repo and tidying folder names
+
+### 4-1. Clone
+
+```bash
+mkdir -p ~/study && cd ~/study
+git clone https://github.com/antonio-morales/Fuzzing101.git
+cd Fuzzing101
+```
+
+### 4-2. Spaces in folder names → underscores
+
+Directories in the original repo **contain spaces** — `Exercise 1`, `Exercise 10`.
+That means quoting or escaping every time in the shell, which is annoying and
+exactly the kind of thing you get wrong in a script. Replace them all.
+
+```bash
+for d in Exercise\ *; do
+    mv "$d" "${d// /_}"
+done
+```
+
+Check:
+
+```bash
+tree . -L 1
+```
+
+```
+.
+├── Diagram.png
+├── Exercise_1
+├── Exercise_10
+├── Exercise_2
+...
+├── LICENSE
+├── Readme.md
+└── Resources
+```
+
+---
+
+## 5. Designing the `plygnd` directory
+
+### 5-1. Why bother
+
+The original Readmes start like this.
+
+```bash
+cd $HOME
+mkdir fuzzing_xpdf && cd fuzzing_xpdf/
+wget https://dl.xpdfreader.com/old/xpdf-3.02.tar.gz
+```
+
+On a dedicated VM it does not matter how messy the home directory gets. On a
+server you actually use, or your own account, it is a different story.
+
+- source trees, build output and crash files pile up directly in home
+- there are 10 exercises, so `fuzzing_xpdf`, `fuzzing_libexif`, `fuzzing_tiff` … all end up scattered in home
+- later you cannot tell which output belongs to which exercise
+
+So the structure changes: **create a `plygnd` (playground) directory inside each
+Exercise folder and work only in there.**
+
+```
+~/study/Fuzzing101/
+├── Exercise_1/
+│   ├── Readme.md
+│   ├── Images/
+│   └── plygnd/          ← this is $STATIC_PATH
+│       └── fuzzing_xpdf/
+│           ├── xpdf-3.02/
+│           ├── install/
+│           ├── pdf_examples/
+│           └── out/
+├── Exercise_2/
+│   ├── Readme.md
+│   └── plygnd/          ← Exercise 2's $STATIC_PATH
+└── ...
+```
+
+The exercise material (Readme, images) and the output of the exercise sit in the
+same folder, so the context is still attached when you come back to it.
+
+### 5-2. Creating the directories
+
+```bash
+cd ~/study/Fuzzing101
+for i in $(seq 1 10); do
+    mkdir -p "Exercise_$i/plygnd"
+done
+```
+
+### 5-3. Keeping it out of git
+
+Several GB of sources and build output accumulate under `plygnd`. The cloned
+repo is a git repo, so put it in `.gitignore` to keep `git status` clean.
+
+```bash
+echo 'plygnd/' >> .gitignore
+git status    # plygnd not showing up means it worked
+```
+
+---
+
+## 6. Replacing `$HOME` with `$STATIC_PATH`
+
+Now swap `$HOME` in the Readmes for `$STATIC_PATH`.
+
+### 6-1. Why a separate variable and not `$PWD`
+
+My first thought was `$PWD`, but its value changes on every `cd`, so it cannot be
+used. Replace `$HOME` with `$STATIC_PATH` instead.
+
+A Readme runs along these lines.
+
+```bash
+cd plygnd
+STATIC_PATH=$PWD
+cd $STATIC_PATH/fuzzing_xpdf/xpdf-3.02/     # the directory moves here
+./configure --prefix="$STATIC_PATH/fuzzing_xpdf/install/"   # relative to what, at this point?
+```
+
+With `$PWD` the base of the second line would already have shifted to
+`xpdf-3.02/`, so the `install` directory lands somewhere unintended. What you
+need is **a variable that stays fixed for the whole session**. Hence
+`$STATIC_PATH`.
+
+
+## 7. Why `$STATIC_PATH` does not go in `.bashrc`
+
+Exporting it once is tempting, so putting it in `~/.bashrc` looks attractive.
+**Don't.**
+
+`STATIC_PATH` has a different value per Exercise. Pin Exercise 1's path in
+`.bashrc` and then work on Exercise 3, and here is what happens.
+
+```bash
+# .bashrc: export STATIC_PATH=~/study/Fuzzing101/Exercise_1/plygnd
+
+cd ~/study/Fuzzing101/Exercise_3/plygnd
+# pasting along with the Readme...
+./configure --prefix="$STATIC_PATH/fuzzing_tcpdump/install/"
+# → tcpdump gets installed under Exercise_1/plygnd
+```
+
+No error, and it quietly installs in the wrong place. That kind is the hardest
+to catch.
+
+**The rule: go into the `plygnd` you are working in, and set it there from `$PWD`.**
+
+```bash
+cd ~/study/Fuzzing101/Exercise_3/plygnd
+export STATIC_PATH=$PWD
+echo $STATIC_PATH      # worth eyeballing every time....
+```
+
+You use `$PWD` as the value, but **copy it once into `STATIC_PATH` to freeze it**.
+After that you can `cd` anywhere and `STATIC_PATH` stays put. You get both the
+convenience of `$PWD` and the stability of a fixed variable.
+
+`export` is there because child processes such as `configure`, `make` and
+`afl-fuzz` **have to receive it too**. Plain `STATIC_PATH=$PWD` expands fine in
+the current shell but never enters a child process's environment.
+
+And besides — we are going to run fuzzing in the background under tmux, which is
+another reason not to put it in `.bashrc`.
+
+---
+
+## 8. Keeping the session alive with tmux
+
+### 8-1. Why it is needed
+
+If you are working over SSH on a remote server, tmux is not optional.
+
+- builds take minutes to tens of minutes
+- **fuzzing takes one to two hours to find a single crash**
+- when the SSH connection drops, the processes of that shell die with it
+
+Close the laptop lid, lose Wi-Fi for a moment, move from the office to home, and
+two hours of fuzzing is gone.
+
+Run it inside a tmux session and the process stays on the server side; reconnect,
+`attach`, and you are **looking at the same screen it was on**.
+
+### 8-2. The workflow
+
+The order is **connect → go to plygnd → create the tmux session → set up the
+environment inside it**.
+
+```bash
+# 1) connect to the server
+ssh user@myserver
+
+# 2) go to the plygnd of the exercise you are working on
+cd ~/study/Fuzzing101/Exercise_1/plygnd
+
+# 3) create the tmux session right there
+#    (tmux inherits the current directory, so you are in plygnd inside it too)
+tmux new -s ex1
+
+# ── from here on you are inside the tmux session ──
+
+# 4) set up the environment
+export STATIC_PATH=$PWD
+echo $STATIC_PATH        # confirm .../Exercise_1/plygnd
+
+# 5) now follow the Readme
+```
+
+Name sessions after the exercise number — `ex1`, `ex3` — and running several in
+parallel stays unconfusing.
+
+> **Important**: `STATIC_PATH` has to be exported **in the shell inside the tmux
+> session**. Setting it in the outer shell and attaching later does nothing for a
+> tmux shell that is already up, because environment variables are inherited at
+> process creation.
+
+### 8-3. Detach and reattach
+
+```
+press and release Ctrl+b → then d      # detach. It keeps running after SSH drops
+```
+
+Later:
+
+```bash
+ssh user@myserver
+tmux ls                  # sessions still alive
+tmux attach -t ex1       # back in
+```
+
+Example `tmux ls` output:
+
+```
+ex1: 1 windows (created Sun Jul 26 15:20:11 2026)
+```
+
+### 8-4. Keys worth knowing
+
+For all of them, **press and release the prefix (`Ctrl+b`) first**, then the key.
+
+| key | action |
+|---|---|
+| `d` | detach |
+| `[` | enter scroll mode (`q` to leave) |
+| `c` | new window |
+| `n` / `p` | next / previous window |
+| `"` | split horizontally |
+| `%` | split vertically |
+| `arrow keys` | move between split panes |
+| `&` | close the current window |
+
+AFL's status screen keeps redrawing the terminal, so mouse-wheel scrolling does
+not work. To read back over the log you have to enter scroll mode with
+`Ctrl+b` → `[`.
+
+### 8-5. Split the screen to monitor
+
+Leave the fuzzing screen alone and watch progress from another pane.
+
+```bash
+# after splitting horizontally with Ctrl+b ", in the lower pane
+export STATIC_PATH=~/study/Fuzzing101/Exercise_1/plygnd   # a new pane is a separate shell
+
+watch -n 5 afl-whatsup $STATIC_PATH/fuzzing_xpdf/out/
+
+# or just the crash count
+watch -n 10 'ls $STATIC_PATH/fuzzing_xpdf/out/default/crashes/ 2>/dev/null | wc -l'
+```
+
+**A newly created pane is a separate shell**, so `STATIC_PATH` has to be exported
+again.
+
+### 8-6. Nice-to-have config (optional)
+
+`~/.tmux.conf`:
+
+```
+set -g mouse on              # mouse scroll / pane selection
+set -g history-limit 50000   # bigger scrollback buffer
+set -g status-bg colour235
+```
+
+Apply it:
+
+```bash
+tmux source-file ~/.tmux.conf
+```
+
+### 8-7. Cleaning up sessions
+
+```bash
+tmux kill-session -t ex1     # one session
+tmux kill-server             # all of them
+```
+
+To stop fuzzing, attach first and shut `afl-fuzz` down properly with `Ctrl+c`.
+The state files in `out/` get written out cleanly that way.
+
+---
+
+## 9. Checklist before starting an exercise
+
+- [ ] `cd .../Exercise_N/plygnd` — into the playground of the exercise
+- [ ] `tmux new -s exN` — **session first**
+- [ ] `export STATIC_PATH=$PWD` — in the shell inside the tmux session
+- [ ] `echo $STATIC_PATH` — eyeball the path
+- [ ] `cat /proc/sys/kernel/core_pattern` → `core` (again, if you rebooted)
+- [ ] `nm <target> | grep -i afl` → instrumentation symbols present
+- [ ] clear out the previous `out/` directory
+- [ ] put environment variables **before** the command
+
+---
+
+## 10. Wrap-up
+
+What this post did, in short:
+
+1. **Laid out the concept** — why coverage-guided evolutionary fuzzers work, why instrumentation is mandatory
+2. **Tidied the repo** — cloned it and replaced the spaces in folder names with underscores
+3. **Redesigned the structure** — a `plygnd` inside each Exercise to isolate the output
+4. **Swapped the path variable** — `$HOME` in the Readmes replaced wholesale with `$STATIC_PATH`
+5. **Set an operating rule** — never in `.bashrc`; open tmux in the plygnd and export in there
+
+The original course stands on the assumption of a dedicated VM. Take that
+assumption away and all you need to solve for an ordinary server is **path
+isolation** and **session persistence**. The rest of the original Readme applies
+as written.
+
+Now, on to finding CVE-2019-13288 in Exercise 1.
+
+---
+
+### Links
+
+- [Fuzzing101 repo](https://github.com/antonio-morales/Fuzzing101)
+- [AFL++ repo](https://github.com/AFLplusplus/AFLplusplus)
+- [GitHub Security Lab](https://securitylab.github.com/)
